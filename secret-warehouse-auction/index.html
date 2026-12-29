@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Secret Warehouse Auction — AI Course Prototype</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="top-bar">
+      <div class="brand">
+        <div class="brand-badge">AI</div>
+        <div>
+          <h1>SECRET WAREHOUSE AUCTION</h1>
+          <p class="subtitle">Bấm vào từng AI Agent để xem bảng Kho Hàng & Manh Mối riêng của Agent đó</p>
+        </div>
+      </div>
+
+      <div class="status-pills">
+        <div class="pill">
+          <span class="pill-label">Vòng</span>
+          <span id="hud-round" class="pill-value">0 / 4</span>
+        </div>
+        <div class="pill">
+          <span class="pill-label">Giai đoạn</span>
+          <span id="hud-phase" class="pill-value phase-badge">IDLE</span>
+        </div>
+        <div class="pill">
+          <span class="pill-label">Seed</span>
+          <input id="seed-input" type="number" value="202604" />
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="btn-start" class="btn btn-primary">Start Game</button>
+        <button id="btn-next-action" class="btn btn-secondary">Next Action</button>
+        <button id="btn-next-phase" class="btn btn-secondary">Next Phase</button>
+        <button id="btn-auto" class="btn btn-accent">Auto Play</button>
+        <button id="btn-pause" class="btn btn-warning" disabled>Pause</button>
+        <button id="btn-reset" class="btn btn-danger">Reset</button>
+        <select id="speed-select" class="select-ctrl" title="Tốc độ mô phỏng">
+          <option value="0.5x">0.5x</option>
+          <option value="1x" selected>1x</option>
+          <option value="2x">2x</option>
+          <option value="4x">4x</option>
+        </select>
+        <button id="btn-export" class="btn btn-ghost">Export JSON</button>
+      </div>
+    </header>
+
+    <!-- Main Layout matching Reference: Left Agents + Center Warehouse Grid + Right 3 Clues -->
+    <main class="main-stage">
+      <!-- Left Sidebar: Clickable AI Agents & Leaderboard -->
+      <aside class="panel left-col">
+        <div class="panel-header">
+          <h2>Thành Viên Tham Gia</h2>
+          <span class="muted">Click để xem</span>
+        </div>
+        <div id="agents-list" class="agents-list"></div>
+
+        <div class="panel-header mt-8">
+          <h2>Bảng Xếp Hạng</h2>
+        </div>
+        <div id="leaderboard" class="leaderboard"></div>
+
+        <div class="panel-header mt-8">
+          <h2>Nhật Ký Hành Động</h2>
+        </div>
+        <div id="event-log" class="event-log"></div>
+      </aside>
+
+      <!-- Center Console: Warehouse Grid ("Giá trị tham khảo") -->
+      <section class="console-frame warehouse-console">
+        <div class="console-plaque">
+          <span class="plaque-title">Giá trị tham khảo</span>
+          <strong id="ref-range-text" class="plaque-value">🪙 — – — xu</strong>
+        </div>
+
+        <div class="perspective-bar">
+          <span>Góc nhìn đang xem: <strong id="perspective-name">—</strong></span>
+          <span id="grid-mode-badge" class="badge">BÍ MẬT</span>
+        </div>
+
+        <!-- 6x8 Warehouse Grid -->
+        <div id="warehouse-grid" class="warehouse-grid"></div>
+
+        <!-- Public Info & Round Profit below grid -->
+        <div id="public-info" class="public-info-grid">
+          <div class="empty-msg">Nhấn <strong>Start Game</strong> để sinh kho hàng Vòng 1.</div>
+        </div>
+        <div id="warehouse-reveal" class="profit-strip"></div>
+      </section>
+
+      <!-- Right Console: 3 Clue Cards ("Đấu Giá Manh Mối") + Warehouse Auction Status -->
+      <section class="console-frame clues-console">
+        <div class="console-plaque dark-plaque">
+          <span>Mức đầu tư vòng này (<span id="invest-agent-name">—</span>):</span>
+          <strong id="invest-amount" class="plaque-value">🪙 0 xu</strong>
+        </div>
+
+        <div class="auction-status-bar">
+          <div>
+            <span class="muted">Phiên hiện tại:</span>
+            <strong id="auction-item-title">Chờ bắt đầu</strong>
+          </div>
+          <div class="auction-nums">
+            <span>Giá: <strong id="auction-current-price" class="gold">0 xu</strong></span>
+            <span>Dẫn đầu: <strong id="auction-leader">—</strong></span>
+            <span>Lượt: <strong id="auction-turn">—</strong></span>
+          </div>
+        </div>
+
+        <!-- 3 Clue Cards Stack (matching reference 1 / 2 / 3 red BID cards) -->
+        <div id="clues-stack" class="clues-stack"></div>
+
+        <!-- Selected Agent's Won Private Clues Detail -->
+        <div class="private-summary">
+          <h3>Manh mối riêng đã sở hữu (<span id="owned-clues-count">0</span>)</h3>
+          <div id="private-clues-box" class="private-clues-box">
+            <div class="empty-msg">Agent này chưa mua manh mối nào ở vòng hiện tại.</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="js/gameController.js"></script>
+</body>
+</html>

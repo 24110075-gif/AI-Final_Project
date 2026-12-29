@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Secret Warehouse Auction — Engine Tests</title>
+  <style>
+    body { background: #0b101b; color: #e2e8f0; font-family: Consolas, monospace; padding: 20px; }
+    .pass { color: #34d399; }
+    .fail { color: #f87171; }
+  </style>
+</head>
+<body>
+  <h2>Secret Warehouse Auction — Automated Engine Tests</h2>
+  <pre id="output">Running...</pre>
+  <script type="module">
+    import { runAllTests } from "./engineTest.js";
+    const out = document.getElementById("output");
+    try {
+      const results = runAllTests();
+      out.className = "pass";
+      out.textContent = results.join("\n") + "\n\nALL TESTS PASSED (" + results.length + "/5)";
+    } catch (err) {
+      out.className = "fail";
+      out.textContent = "TEST FAILED:\n" + err.stack;
+    }
+  </script>
+</body>
+</html>
