@@ -4,6 +4,14 @@ app.py - Máy chủ Flask kết nối giao diện Web với core game & 18 thu�
 
 from __future__ import annotations
 
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+
 from flask import Flask, jsonify, render_template, request
 
 from core.agent import create_agent_from_registry, load_algorithm_registry
@@ -108,6 +116,32 @@ def api_export():
     return jsonify(ENGINE.export_match_json())
 
 
+def _launch_desktop_window(url: str) -> None:
+    """Mở giao diện như một Desktop App cá nhân (Edge/Chrome --app mode, không thanh địa chỉ)."""
+    candidates = [
+        shutil.which("msedge"),
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        shutil.which("chrome"),
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    ]
+    for exe in candidates:
+        if exe and os.path.exists(exe):
+            subprocess.Popen(
+                [exe, f"--app={url}", "--window-size=1480,900"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            return
+    webbrowser.open(url)
+
+
 if __name__ == "__main__":
-    print("Secret Warehouse Auction (Python Flask) đang chạy tại http://localhost:5000")
-    app.run(host="127.0.0.1", port=5000, debug=False)
+    url = "http://127.0.0.1:5000"
+    if "--server-only" in sys.argv:
+        print(f"Secret Warehouse Auction đang chạy tại {url}")
+        app.run(host="127.0.0.1", port=5000, debug=False)
+    else:
+        print(f"Đang khởi động Secret Warehouse Auction (Desktop App) tại {url} ...")
+        threading.Timer(0.8, _launch_desktop_window, args=(url,)).start()
+        app.run(host="127.0.0.1", port=5000, debug=False, use_reloader=False)

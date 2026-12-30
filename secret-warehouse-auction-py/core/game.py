@@ -321,7 +321,6 @@ class ClueGenerator:
         picked = [
             slot1,
             slot2_options[round_number % 2],
-            slot3_options[(round_number - 1) % len(slot3_options)],
         ]
 
         return [
@@ -333,6 +332,95 @@ class ClueGenerator:
             }
             for idx, c in enumerate(picked)
         ]
+
+    @staticmethod
+    def generate_starter_clues_for_players(
+        warehouse: dict[str, Any],
+        rng: SeededRandom,
+        round_number: int,
+        players: list[dict[str, Any]],
+        revealed_item_ids: set[str] | None = None,
+    ) -> dict[str, dict[str, Any]]:
+        """Phát cho mỗi người chơi 1 manh mối đầu vòng KHÁC NHAU (paid=0, isStarter=True)."""
+        revealed_item_ids = revealed_item_ids or set()
+        items = warehouse["items"]
+        total = warehouse["totalValue"]
+
+        unrevealed = rng.shuffle([i for i in items if i["id"] not in revealed_item_ids])
+        pool_items = unrevealed if len(unrevealed) >= len(players) else rng.shuffle(items)
+
+        legend_count = sum(1 for i in items if i["rarityId"] == "legendary")
+        epic_count = sum(1 for i in items if i["rarityId"] == "epic")
+        rare_count = sum(1 for i in items if i["rarityId"] == "rare")
+        cat = CATEGORIES[(round_number - 1) % len(CATEGORIES)]
+        cat_count = sum(1 for i in items if i["categoryId"] == cat["id"])
+        low_b = max(50, math.floor((total * 0.85) / 10.0) * 10)
+        high_b = math.ceil((total * 1.15) / 10.0) * 10
+
+        item_a = pool_items[0]
+        item_b = pool_items[1] if len(pool_items) > 1 else pool_items[0]
+
+        distinct_pool = [
+            {
+                "type": "reveal_item",
+                "title": "Manh mối đầu vòng (Soi vật phẩm)",
+                "offerText": "Thông tin riêng đầu vòng.",
+                "text": (
+                    f"[Đầu vòng {round_number}] Ô ({item_a['row'] + 1},{item_a['col'] + 1}): "
+                    f"{item_a['categoryIcon']} {item_a['categoryName']} — {item_a['rarityName']}."
+                ),
+                "meta": {
+                    "revealedItemId": item_a["id"],
+                    "row": item_a["row"],
+                    "col": item_a["col"],
+                    "w": item_a["w"],
+                    "h": item_a["h"],
+                    "rarityId": item_a["rarityId"],
+                    "rarityName": item_a["rarityName"],
+                    "rarityColor": item_a["rarityColor"],
+                    "categoryId": item_a["categoryId"],
+                    "categoryIcon": item_a["categoryIcon"],
+                },
+            },
+            {
+                "type": "category_count",
+                "title": f"Manh mối đầu vòng (Nhóm {cat['name']})",
+                "offerText": "Thông tin riêng đầu vòng.",
+                "text": f"[Đầu vòng {round_number}] Có đúng {cat_count} món thuộc nhóm {cat['icon']} {cat['name']}.",
+                "meta": {"categoryId": cat["id"], "count": cat_count},
+            },
+            {
+                "type": "value_range" if round_number % 2 == 1 else "epic_count",
+                "title": "Manh mối đầu vòng (Giá trị / Phẩm chất)",
+                "offerText": "Thông tin riêng đầu vòng.",
+                "text": (
+                    f"[Đầu vòng {round_number}] Tổng giá trị ước tính: {low_b} – {high_b} xu."
+                    if round_number % 2 == 1
+                    else f"[Đầu vòng {round_number}] Có chính xác {epic_count} món Epic và {legend_count} món Legendary (Rare: {rare_count})."
+                ),
+                "meta": (
+                    {"lowBound": low_b, "highBound": high_b}
+                    if round_number % 2 == 1
+                    else {"epicCount": epic_count, "legendCount": legend_count, "rareCount": rare_count}
+                ),
+            },
+        ]
+
+        # Rotate order each round so players receive different types across rounds
+        shift = (round_number - 1) % len(distinct_pool)
+        rotated = distinct_pool[shift:] + distinct_pool[:shift]
+        result = {}
+        for idx, p in enumerate(players):
+            clue = rotated[idx % len(rotated)]
+            result[p["id"]] = {
+                "id": f"R{round_number}-S{idx + 1}",
+                "round": round_number,
+                "slotNumber": 0,
+                "paid": 0,
+                "isStarter": True,
+                **clue,
+            }
+        return result
 
 
 class AuctionEngine:
@@ -510,6 +598,9 @@ class GameState:
                 "totalWarehouseValue": 0,
                 "totalClueSpent": 0,
                 "totalWarehouseSpent": 0,
+                "totalRefundReceived": 0,
+                "nonParticipantPenalty": 0,
+                "bidsPlaced": 0,
                 "wonWarehouses": [],
                 "privateCluesByRound": {},
                 "lastMetrics": None,
@@ -548,7 +639,13 @@ class GameState:
                 "totalWarehouseValue": p["totalWarehouseValue"],
                 "totalWealth": p["budget"] + p["totalWarehouseValue"],
                 "warehousesWon": len(p["wonWarehouses"]),
-                "netProfit": p["totalWarehouseValue"] - p["totalWarehouseSpent"] - p["totalClueSpent"],
+                "netProfit": (
+                    p["totalWarehouseValue"]
+                    - p["totalWarehouseSpent"]
+                    - p["totalClueSpent"]
+                    + p["totalRefundReceived"]
+                    - p["nonParticipantPenalty"]
+                ),
             }
             for p in self.players
         ]
@@ -618,12 +715,28 @@ class GameEngine:
         self.state.phase = GAME_PHASES.ROUND_SETUP
         rnd = self.state.current_round
 
+        # Phát mỗi người chơi 1 manh mối đầu vòng KHÁC NHAU
+        starter_map = ClueGenerator.generate_starter_clues_for_players(
+            self.state.secret_warehouse,
+            self.rng,
+            rnd,
+            self.state.players,
+            self.state.offered_reveal_ids,
+        )
+        for pid, starter_clue in starter_map.items():
+            pl = self.state.get_player(pid)
+            if pl is not None:
+                pl["privateCluesByRound"].setdefault(str(rnd), []).append(starter_clue)
+            if starter_clue["type"] == "reveal_item" and starter_clue.get("meta", {}).get("revealedItemId"):
+                self.state.offered_reveal_ids.add(starter_clue["meta"]["revealedItemId"])
+
+        # Sinh số lượng manh mối đấu giá = số người chơi - 1 (đảm bảo luôn có người không có manh mối đấu giá)
         self.state.round_clues = ClueGenerator.generate_private_clues(
             self.state.secret_warehouse,
             self.rng,
             rnd,
             self.state.offered_reveal_ids,
-        )
+        )[: max(1, len(self.state.players) - 1)]
         for c in self.state.round_clues:
             if c["type"] == "reveal_item" and c.get("meta", {}).get("revealedItemId"):
                 self.state.offered_reveal_ids.add(c["meta"]["revealedItemId"])
@@ -765,6 +878,7 @@ class GameEngine:
                     f"{player['name']} gửi action không hợp lệ ({result['invalidReason']}) -> tự động chuyển thành PASS.",
                 )
             elif effective["type"] == "BID":
+                player["bidsPlaced"] += 1
                 self.event_log.add(
                     self.state.current_round,
                     phase,
@@ -864,6 +978,9 @@ class GameEngine:
             winner_id = None
             final_price = 0
 
+            refund_by_id: dict[str, int] = {p["id"]: 0 for p in self.state.players}
+            penalty_by_id: dict[str, int] = {p["id"]: 0 for p in self.state.players}
+
             if auc["status"] == "SOLD" and auc["winnerId"]:
                 winner = self.state.get_player(auc["winnerId"])
                 winner["budget"] -= auc["finalPrice"]
@@ -883,6 +1000,40 @@ class GameEngine:
                     "WAREHOUSE_SOLD",
                     f"{winner['name']} thắng Secret Box với giá {final_price} xu! (Giá trị thật: {wh['totalValue']} xu).",
                 )
+
+                # Tính tiền hoàn lại cho các người chơi còn lại dựa trên tổng manh mối đang sở hữu
+                # Người không tham gia (0 bid & 0 clue đã mua) bị giảm giá trị (0 hoàn + phí không tham gia)
+                per_clue_bonus = GAME_CONFIG.get("clue_refund_per_clue", 10)
+                idle_penalty = GAME_CONFIG.get("non_participant_penalty", 50)
+                for p in self.state.players:
+                    if p["id"] == winner_id:
+                        continue
+                    owned_clues = sum(len(arr) for arr in p["privateCluesByRound"].values())
+                    bought_clues = sum(
+                        1 for arr in p["privateCluesByRound"].values() for c in arr if not c.get("isStarter")
+                    )
+                    if p["bidsPlaced"] > 0 or bought_clues > 0:
+                        refund = p["totalClueSpent"] + owned_clues * per_clue_bonus
+                        p["budget"] += refund
+                        p["totalRefundReceived"] += refund
+                        refund_by_id[p["id"]] = refund
+                        self.event_log.add(
+                            rnd,
+                            GAME_PHASES.WAREHOUSE_AUCTION,
+                            "CLUE_REFUND",
+                            f"{p['name']} được hoàn +{refund} xu (theo {owned_clues} manh mối đang sở hữu).",
+                        )
+                    else:
+                        pen = min(p["budget"], idle_penalty)
+                        p["budget"] -= pen
+                        p["nonParticipantPenalty"] += pen
+                        penalty_by_id[p["id"]] = pen
+                        self.event_log.add(
+                            rnd,
+                            GAME_PHASES.WAREHOUSE_AUCTION,
+                            "IDLE_PENALTY",
+                            f"{p['name']} không tham gia đấu giá -> bị trừ -{pen} xu.",
+                        )
             else:
                 self.event_log.add(
                     rnd,
@@ -896,13 +1047,17 @@ class GameEngine:
                 clue_cost = p["totalClueSpent"]
                 wh_cost = final_price if p["id"] == winner_id else 0
                 gained = wh["totalValue"] if p["id"] == winner_id else 0
+                refund = refund_by_id[p["id"]]
+                penalty = penalty_by_id[p["id"]]
                 player_summaries.append({
                     "id": p["id"],
                     "name": p["name"],
                     "clueCost": clue_cost,
                     "warehouseCost": wh_cost,
                     "gainedValue": gained,
-                    "roundProfit": gained - wh_cost - clue_cost,
+                    "refund": refund,
+                    "penalty": penalty,
+                    "roundProfit": gained - wh_cost - clue_cost + refund - penalty,
                     "remainingBudget": p["budget"],
                 })
 

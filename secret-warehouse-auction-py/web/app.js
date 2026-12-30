@@ -358,7 +358,7 @@ class WarehouseUI {
               <strong style="color:${ps.roundProfit >= 0 ? "#34d399" : "#f87171"}">
                 ${ps.roundProfit >= 0 ? "+" : ""}${ps.roundProfit} xu
               </strong>
-              <span class="muted">(Kho:${ps.gainedValue} - Mua:${ps.warehouseCost} - Clue:${ps.clueCost})</span>
+              <span class="muted">(Kho:${ps.gainedValue} - Mua:${ps.warehouseCost} - Clue:${ps.clueCost}${ps.refund ? ` + Hoàn:${ps.refund}` : ""}${ps.penalty ? ` - Phạt:${ps.penalty}` : ""})</span>
             </div>`
           )
           .join("");

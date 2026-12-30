@@ -49,15 +49,19 @@ def run_engine_tests() -> list[str]:
     _assert(len(engine.state.round_history) == 1, "Final Secret Box auction produces 1 final box result")
     for p in engine.state.players:
         _assert(p["budget"] >= 0, f"Budget negative for {p['id']}")
-        _assert(p["budget"] + p["totalClueSpent"] + p["totalWarehouseSpent"] == GAME_CONFIG["initial_budget"], "Budget conservation failed")
-    results.append("PASS: Full 4-round match & budget conservation")
+        expected = GAME_CONFIG["initial_budget"] - p["totalClueSpent"] - p["totalWarehouseSpent"] + p["totalRefundReceived"] - p["nonParticipantPenalty"]
+        _assert(p["budget"] == expected, f"Budget conservation failed for {p['id']}")
+    results.append("PASS: Full 4-round match & budget conservation (with clue refund & idle penalty)")
 
-    # Test 2: Observation & private clue isolation
+    # Test 2: Observation & private clue isolation + N-1 auction clues + distinct starter clues
     engine = GameEngine(
         [TestAgent("a1", {"alwaysPassClues": False}), PassiveAgent("a2", {"clueCap": 0}), PassiveAgent("a3", {"clueCap": 0})],
         999,
     )
     engine.start_game()
+    _assert(len(engine.state.round_clues) == len(engine.state.players) - 1, "Clues per round must equal players - 1")
+    starter_texts = [p["privateCluesByRound"]["1"][0]["text"] for p in engine.state.players]
+    _assert(len(set(starter_texts)) == len(engine.state.players), "Each player must receive a distinct starter clue")
     engine.step_phase()
     obs_a1 = ObservationBuilder.for_clue_auction(engine.state, "a1")
     _assert("secretWarehouse" not in obs_a1 and "secret_warehouse" not in obs_a1, "Must NOT leak secret warehouse")
@@ -65,8 +69,8 @@ def run_engine_tests() -> list[str]:
     while engine.state.phase != GAME_PHASES.WAREHOUSE_AUCTION:
         engine.step_action()
     obs_a2_wh = ObservationBuilder.for_warehouse_auction(engine.state, "a2")
-    _assert(len(obs_a2_wh["myPrivateClues"]) == 0, "a2 must NOT see a1 private clues")
-    results.append("PASS: Strict observation & private clue isolation")
+    _assert(len([c for c in obs_a2_wh["myPrivateClues"] if not c.get("isStarter")]) == 0, "a2 must NOT see a1 bought clues")
+    results.append("PASS: Strict observation, N-1 clues & distinct starter clues")
 
     # Test 3: Clues accurately reflect secret warehouse
     engine = GameEngine([RandomAgent("a1"), PassiveAgent("a2"), TestAgent("a3")], 777)
@@ -88,7 +92,9 @@ def run_engine_tests() -> list[str]:
         engine.step_action()
     invalid_logs = [e for e in engine.event_log.get_all() if e["type"] == "INVALID_ACTION"]
     _assert(len(invalid_logs) > 0, "Engine must log invalid actions")
-    _assert(engine.state.get_player("a1")["budget"] == GAME_CONFIG["initial_budget"], "BadBot must not lose coins")
+    bad_p = engine.state.get_player("a1")
+    _assert(bad_p["totalClueSpent"] == 0 and bad_p["totalWarehouseSpent"] == 0, "BadBot must not spend coins")
+    _assert(bad_p["budget"] == GAME_CONFIG["initial_budget"] - bad_p["nonParticipantPenalty"], "BadBot budget must reflect idle penalty")
     results.append("PASS: Invalid & over-budget action rejection")
 
     # Test 5: Reset & deterministic seed reproducibility

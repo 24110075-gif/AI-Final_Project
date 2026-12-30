@@ -11,11 +11,13 @@ GAME_CONFIG = {
     "max_items_per_warehouse": 10,
     "warehouse_grid_rows": 6,
     "warehouse_grid_cols": 8,
-    "clues_per_round_min": 3,
-    "clues_per_round_max": 3,
+    "clues_per_round_min": 2,
+    "clues_per_round_max": 2,
+    "clue_refund_per_clue": 10,
+    "non_participant_penalty": 50,
     "clue_auction": {
-        "starting_price": 30,
-        "min_increment": 10,
+        "starting_price": 15,
+        "min_increment": 5,
     },
     "warehouse_auction": {
         "starting_price": 120,
