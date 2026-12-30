@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Secret Warehouse Auction — AI Course (Python)</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="top-bar">
+      <div class="brand">
+        <div class="brand-badge">AI</div>
+        <div>
+          <h1>SECRET WAREHOUSE AUCTION</h1>
+          <p class="subtitle">Chọn thuật toán cho từng AI Agent & bấm vào từng Agent để xem kho/manh mối riêng</p>
+        </div>
+      </div>
+
+      <div class="status-pills">
+        <div class="pill">
+          <span class="pill-label">Vòng</span>
+          <span id="hud-round" class="pill-value">0 / 4</span>
+        </div>
+        <div class="pill">
+          <span class="pill-label">Giai đoạn</span>
+          <span id="hud-phase" class="pill-value phase-badge">IDLE</span>
+        </div>
+        <div class="pill">
+          <span class="pill-label">Seed</span>
+          <input id="seed-input" type="number" value="202604" />
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="btn-start" class="btn btn-primary">Start Game</button>
+        <button id="btn-next-action" class="btn btn-secondary">Next Action</button>
+        <button id="btn-next-phase" class="btn btn-secondary">Next Phase</button>
+        <button id="btn-auto" class="btn btn-accent">Auto Play</button>
+        <button id="btn-pause" class="btn btn-warning" disabled>Pause</button>
+        <button id="btn-reset" class="btn btn-danger">Reset</button>
+        <select id="speed-select" class="select-ctrl" title="Tốc độ mô phỏng">
+          <option value="0.5x">0.5x</option>
+          <option value="1x" selected>1x</option>
+          <option value="2x">2x</option>
+          <option value="4x">4x</option>
+        </select>
+        <button id="btn-trace" class="btn btn-trace">Bảng so sánh</button>
+        <button id="btn-export" class="btn btn-ghost">Export JSON</button>
+      </div>
+
+      <!-- Algorithm Selector Bar (Preset + 3 Agent Dropdowns) -->
+      <div class="algo-bar">
+        <div class="algo-slot">
+          <label for="preset-select">Preset nhanh</label>
+          <select id="preset-select" class="select-ctrl"></select>
+        </div>
+        <div class="algo-slot">
+          <label for="agent1-select" style="color:#38bdf8">Agent 1</label>
+          <select id="agent1-select" class="select-ctrl"></select>
+        </div>
+        <div class="algo-slot">
+          <label for="agent2-select" style="color:#c084fc">Agent 2</label>
+          <select id="agent2-select" class="select-ctrl"></select>
+        </div>
+        <div class="algo-slot">
+          <label for="agent3-select" style="color:#34d399">Agent 3</label>
+          <select id="agent3-select" class="select-ctrl"></select>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Layout: Left Agents + Center Warehouse Grid + Right 3 Clues -->
+    <main class="main-stage">
+      <aside class="panel left-col">
+        <div class="panel-header">
+          <h2>Thành Viên Tham Gia</h2>
+          <span class="muted">Click để xem</span>
+        </div>
+        <div id="agents-list" class="agents-list"></div>
+
+        <div class="panel-header mt-8">
+          <h2>Bảng Xếp Hạng</h2>
+        </div>
+        <div id="leaderboard" class="leaderboard"></div>
+
+        <div class="panel-header mt-8">
+          <h2>Nhật Ký Hành Động</h2>
+        </div>
+        <div id="event-log" class="event-log"></div>
+      </aside>
+
+      <section class="console-frame warehouse-console">
+        <div class="console-plaque">
+          <span class="plaque-title">Giá trị tham khảo</span>
+          <strong id="ref-range-text" class="plaque-value">🪙 — – — xu</strong>
+        </div>
+
+        <div class="perspective-bar">
+          <span>Góc nhìn đang xem: <strong id="perspective-name">—</strong></span>
+          <span id="grid-mode-badge" class="badge">BÍ MẬT</span>
+        </div>
+
+        <div id="warehouse-grid" class="warehouse-grid"></div>
+
+        <div id="public-info" class="public-info-grid">
+          <div class="empty-msg">Nhấn <strong>Start Game</strong> để sinh kho hàng.</div>
+        </div>
+        <div id="warehouse-reveal" class="profit-strip"></div>
+      </section>
+
+      <section class="console-frame clues-console">
+        <div class="console-plaque dark-plaque">
+          <span>Mức đầu tư (<span id="invest-agent-name">—</span>):</span>
+          <strong id="invest-amount" class="plaque-value">🪙 0 xu</strong>
+        </div>
+
+        <div class="auction-status-bar">
+          <div>
+            <span class="muted">Phiên hiện tại:</span>
+            <strong id="auction-item-title">Chờ bắt đầu</strong>
+          </div>
+          <div class="auction-nums">
+            <span>Giá: <strong id="auction-current-price" class="gold">0 xu</strong></span>
+            <span>Dẫn đầu: <strong id="auction-leader">—</strong></span>
+            <span>Lượt: <strong id="auction-turn">—</strong></span>
+          </div>
+        </div>
+
+        <div id="clues-stack" class="clues-stack"></div>
+
+        <div class="private-summary">
+          <h3>Manh mối riêng đã sở hữu (<span id="owned-clues-count">0</span>)</h3>
+          <div id="private-clues-box" class="private-clues-box">
+            <div class="empty-msg">Agent này chưa mua manh mối nào.</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal Bảng so sánh / Chạy tay -->
+  <div id="trace-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="trace-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="trace-title">Bảng So Sánh Chạy Tay (3 Agents)</h2>
+          <p id="trace-subtitle" class="muted">Seed: — • Mỗi ô hiển thị lần lượt hành động BID / PASS và thông số thuật toán</p>
+        </div>
+        <button id="btn-close-trace" class="btn btn-ghost">Đóng (Esc)</button>
+      </div>
+
+      <div id="trace-summary-strip" class="trace-summary-strip"></div>
+
+      <div class="trace-toolbar">
+        <div class="trace-tabs">
+          <button id="tab-by-round" class="tab-btn active">Theo vòng (3 cột)</button>
+          <button id="tab-by-step" class="tab-btn">Từng bước (chi tiết)</button>
+        </div>
+        <div id="trace-round-filters" class="round-filters">
+          <button class="filter-btn active" data-round="all">Tất cả</button>
+          <button class="filter-btn" data-round="1">V1</button>
+          <button class="filter-btn" data-round="2">V2</button>
+          <button class="filter-btn" data-round="3">V3</button>
+          <button class="filter-btn" data-round="4">V4</button>
+          <button class="filter-btn" data-round="warehouse">Kho cuối</button>
+        </div>
+      </div>
+
+      <div id="trace-table-wrap" class="trace-table-wrap"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

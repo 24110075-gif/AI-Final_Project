@@ -1,0 +1,1 @@
+"""Nhóm thuật toán: adversarial."""
