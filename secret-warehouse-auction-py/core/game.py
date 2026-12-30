@@ -446,14 +446,19 @@ class AuctionEngine:
         if auction["status"] != "IN_PROGRESS":
             return
         min_req = cls.get_min_required_bid(auction)
+        current_bidder = cls.get_current_bidder_id(auction)
         still_active = []
+        removed_any = False
         for pid in auction["activeIds"]:
             if pid == auction["highestBidderId"] or budgets_by_id.get(pid, 0) >= min_req:
                 still_active.append(pid)
-            elif pid not in auction["passedIds"]:
-                auction["passedIds"].append(pid)
+            else:
+                removed_any = True
+                if pid not in auction["passedIds"]:
+                    auction["passedIds"].append(pid)
         auction["activeIds"] = still_active
-        cls._check_win_or_advance(auction)
+        if removed_any or (current_bidder not in still_active):
+            cls._check_win_or_advance(auction)
 
     @classmethod
     def _check_win_or_advance(cls, auction: dict[str, Any]):

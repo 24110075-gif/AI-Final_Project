@@ -1,8 +1,6 @@
 # Secret Warehouse Auction (Python Flask)
 
-Nền tảng game chiến thuật đấu giá kho hàng bí mật cho **3 AI Agents**, chuyển đổi sang **Python + Flask** nhưng **giữ nguyên 100% giao diện** từ bản JS gốc và tổ chức rõ **6 thư mục thuật toán × 3 file = 18 thuật toán**.
-
-> **Lưu ý:** Thư mục bản JavaScript gốc (`../secret-warehouse-auction/`) vẫn được giữ nguyên để đối chiếu.
+Nền tảng game chiến thuật đấu giá kho hàng bí mật cho **3 AI Agents**, chạy bằng **Python + Flask** với **6 thư mục thuật toán × 3 file = 18 thuật toán**.
 
 ---
 
